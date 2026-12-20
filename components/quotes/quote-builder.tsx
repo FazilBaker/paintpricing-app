@@ -844,35 +844,44 @@ function TemplatePicker({
 /* ── Main builder ──────────────────────── */
 
 export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
-  const [client, setClient] = useState<QuoteClientInfo>(() => {
-    if (initialData?.client) return initialData.client;
-    const draft = loadDraft();
-    return draft?.client ?? defaultClientInfo;
-  });
+  // Initial state must match the server render, so it never reads localStorage.
+  // The saved draft is restored in an effect after hydration (below).
+  const [client, setClient] = useState<QuoteClientInfo>(() => initialData?.client ?? defaultClientInfo);
 
-  const [items, setItems] = useState<QuoteItem[]>(() => {
-    if (initialData?.items && initialData.items.length > 0) return initialData.items;
-    const draft = loadDraft();
-    return draft?.items ?? [];
-  });
+  const [items, setItems] = useState<QuoteItem[]>(() =>
+    initialData?.items && initialData.items.length > 0 ? initialData.items : [],
+  );
 
-  const [discount, setDiscount] = useState<{ type: "flat" | "percent"; value: number }>(() => {
-    if (initialData?.discount) return initialData.discount;
-    const draft = loadDraft();
-    return draft?.discount ?? { type: "flat", value: 0 };
-  });
+  const [discount, setDiscount] = useState<{ type: "flat" | "percent"; value: number }>(
+    () => initialData?.discount ?? { type: "flat", value: 0 },
+  );
 
   const [showMoreClient, setShowMoreClient] = useState(false);
-  const [showDiscount, setShowDiscount] = useState(() => {
-    if (initialData?.discount && initialData.discount.value > 0) return true;
-    const draft = loadDraft();
-    return (draft?.discount?.value ?? 0) > 0;
-  });
+  const [showDiscount, setShowDiscount] = useState(() => (initialData?.discount?.value ?? 0) > 0);
 
   const [submitting, setSubmitting] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   const isEditing = !!initialData;
+
+  // Autosave stays off until the draft has been restored, so the empty first
+  // render can't overwrite a saved draft.
+  const [draftReady, setDraftReady] = useState(false);
+
+  useEffect(() => {
+    if (!isEditing) {
+      const draft = loadDraft();
+      if (draft) {
+        if (draft.client) setClient(draft.client);
+        if (Array.isArray(draft.items)) setItems(draft.items);
+        if (draft.discount) {
+          setDiscount(draft.discount);
+          if ((draft.discount.value ?? 0) > 0) setShowDiscount(true);
+        }
+      }
+    }
+    setDraftReady(true);
+  }, [isEditing]);
 
   // The top of the activation funnel. Pair this with quote_item_added and
   // quote_saved to see exactly where a new painter stops.
@@ -882,12 +891,12 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
 
   // Autosave to localStorage (debounced)
   useEffect(() => {
-    if (isEditing) return; // don't autosave when editing existing quote
+    if (isEditing || !draftReady) return; // don't autosave when editing, or before the draft is restored
     const timer = setTimeout(() => {
       saveDraft(client, items, discount);
     }, 500);
     return () => clearTimeout(timer);
-  }, [client, items, discount, isEditing]);
+  }, [client, items, discount, isEditing, draftReady]);
 
   const summary = useMemo(
     () => calculateItemsSummary(items, profile.settings, discount),
