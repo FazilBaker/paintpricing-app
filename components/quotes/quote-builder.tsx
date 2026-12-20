@@ -49,6 +49,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Toggle } from "@/components/ui/toggle";
+import { QuotePreview } from "@/components/quotes/quote-preview";
 
 /* ── Types ─────────────────────────────── */
 
@@ -1179,6 +1180,15 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
             </CardContent>
           </Card>
         )}
+
+        {/* Mobile: the finished document, right under the items they just added */}
+        <QuotePreview
+          profile={profile}
+          client={client}
+          items={items}
+          grandTotal={summary.grandTotal}
+          placement="inline"
+        />
       </div>
 
       {/* ── Desktop sidebar ──────────── */}
@@ -1238,6 +1248,14 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
             </Button>
           </div>
         </div>
+
+        <QuotePreview
+          profile={profile}
+          client={client}
+          items={items}
+          grandTotal={summary.grandTotal}
+          placement="sidebar"
+        />
       </div>
 
       {/* ── Mobile sticky footer ─────── */}

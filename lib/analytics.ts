@@ -13,6 +13,7 @@ export type AnalyticsEvent =
   | "onboarding_skipped"
   | "builder_opened"
   | "quote_item_added"
+  | "quote_preview_shown"
   | "quote_saved"
   | "pdf_exported"
   | "upgrade_clicked";
