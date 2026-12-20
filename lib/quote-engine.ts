@@ -16,7 +16,7 @@ import type {
 } from "@/lib/types";
 import { CONDITION_MULTIPLIER, PAINT_GRADE_COST } from "@/lib/constants";
 import { priceSurface } from "@/lib/pricing";
-import { roundQuarterUp } from "@/lib/utils";
+import { newId, roundQuarterUp } from "@/lib/utils";
 
 // ── Interior helpers ──────────────────────────────────────
 
@@ -221,7 +221,7 @@ export function createInteriorItem(templateKey: RoomTemplateKey, settings: Profi
   const { suggestedPrice, scopeDescription } = calculateInteriorSuggested(inputs, settings);
 
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     type: "interior",
     templateKey,
     name: template.label,
@@ -247,7 +247,7 @@ export function createExteriorItem(templateKey: ExteriorTemplateKey, settings: P
   const { suggestedPrice, scopeDescription } = calculateExteriorSuggested(inputs, templateKey, settings);
 
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     type: "exterior",
     templateKey: templateKey,
     name: template.label,
@@ -263,7 +263,7 @@ export function createExteriorItem(templateKey: ExteriorTemplateKey, settings: P
 
 export function createCustomItem(): QuoteItem {
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     type: "custom",
     templateKey: null,
     name: "",
@@ -280,7 +280,7 @@ export function createCustomItem(): QuoteItem {
 export function duplicateItem(item: QuoteItem): QuoteItem {
   return {
     ...item,
-    id: crypto.randomUUID(),
+    id: newId(),
     name: `${item.name} (copy)`,
     interiorInputs: item.interiorInputs ? { ...item.interiorInputs } : null,
     exteriorInputs: item.exteriorInputs ? { ...item.exteriorInputs } : null,
@@ -351,7 +351,7 @@ export function createRoomFromTemplate(templateKey: RoomTemplateKey): QuoteRoomI
   const template = getTemplate(templateKey);
 
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     scope: "interior",
     templateKey,
     name: template.label,
@@ -374,7 +374,7 @@ export function createExteriorFromTemplate(templateKey: ExteriorTemplateKey): Qu
   const template = getExteriorTemplate(templateKey);
 
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     scope: "exterior",
     templateKey,
     name: template.label,

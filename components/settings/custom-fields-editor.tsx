@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Plus, X } from "lucide-react";
 
 import type { CustomField } from "@/lib/types";
+import { newId } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -17,7 +18,7 @@ export function CustomFieldsEditor({ initialFields }: CustomFieldsEditorProps) {
   function addField() {
     setFields((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), label: "", value: "" },
+      { id: newId(), label: "", value: "" },
     ]);
   }
 
