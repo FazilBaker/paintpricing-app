@@ -43,6 +43,7 @@ import type {
 } from "@/lib/types";
 import { formatCurrency } from "@/lib/utils";
 import { track } from "@/lib/analytics";
+import { clearHandoff, handoffToItems, readHandoff } from "@/lib/calc-handoff";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -868,6 +869,9 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
   // render can't overwrite a saved draft.
   const [draftReady, setDraftReady] = useState(false);
 
+  // Set when the painter arrived from the free calculator with an estimate.
+  const [calcImport, setCalcImport] = useState<{ count: number; mid: number } | null>(null);
+
   useEffect(() => {
     if (!isEditing) {
       const draft = loadDraft();
@@ -879,8 +883,26 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
           if ((draft.discount.value ?? 0) > 0) setShowDiscount(true);
         }
       }
+      // An estimate brought over from the free calculator starts a fresh quote,
+      // priced at this painter's rates. It replaces any old unsaved draft, which
+      // belongs to a different job. Consumed once, so a refresh can't re-add it.
+      const handoff = readHandoff();
+      if (handoff) {
+        clearHandoff();
+        const imported = handoffToItems(handoff, profile.settings);
+        if (imported.length) {
+          setClient(defaultClientInfo);
+          setDiscount({ type: "flat", value: 0 });
+          setShowDiscount(false);
+          setItems(imported);
+          setCalcImport({ count: imported.length, mid: handoff.mid });
+          track("calc_handoff_imported", { items: imported.length });
+        }
+      }
     }
     setDraftReady(true);
+    // profile.settings is stable for the life of the page
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isEditing]);
 
   // The top of the activation funnel. Pair this with quote_item_added and
@@ -991,6 +1013,33 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
 
       {/* ── Main column ──────────────── */}
       <div className="space-y-3 pb-36 sm:pb-0 min-w-0">
+        {calcImport && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-xl border px-4 py-3"
+            style={{ background: "var(--amber-50)", borderColor: "var(--amber-400)" }}
+          >
+            <span className="text-lg leading-none" aria-hidden>✓</span>
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-semibold text-[var(--ink)]">
+                Your calculator estimate is in. {calcImport.count} {calcImport.count === 1 ? "item" : "items"} added below.
+              </p>
+              <p className="text-[var(--ink-2)] mt-0.5">
+                They&apos;re priced at your rates now
+                {calcImport.mid > 0 ? `, so the total can differ from the calculator's ${formatCurrency(calcImport.mid)}` : ""}.
+                Check each one, add your client&apos;s name, and save.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCalcImport(null)}
+              className="text-xs text-[var(--muted)] underline shrink-0"
+            >
+              Hide
+            </button>
+          </div>
+        )}
+
         {/* Client info — collapsed by default on mobile */}
         <Section
           title="Client info"

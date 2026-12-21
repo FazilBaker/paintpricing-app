@@ -19,6 +19,8 @@ export type AnalyticsEvent =
   | "quote_followup_clicked"
   | "quote_accepted"
   | "preview_opened"
+  | "calc_handoff_received"
+  | "calc_handoff_imported"
   | "upgrade_clicked";
 
 /**
