@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import type { QuoteDraftPayload } from "@/lib/types";
+import { ClientQuoteActions } from "@/components/quotes/client-quote-actions";
 import { formatCurrency, formatDate , resolveBaseCleanup, resolveBaseSupplies, resolveMinimumTopUp } from "@/lib/utils";
 
 export const revalidate = 0;
@@ -20,7 +21,8 @@ export default async function SharedQuotePage({
 
   const { data } = await supabase
     .from("quotes")
-    .select("quote_data, created_at, is_unlocked")
+    // "*" so the page keeps working whether or not the tracking columns exist yet.
+    .select("*")
     .eq("share_token", token)
     .single();
 
@@ -29,6 +31,9 @@ export default async function SharedQuotePage({
   }
 
   const isUnlocked: boolean = data.is_unlocked ?? false;
+  const isLatest: boolean = data.is_latest ?? true;
+  const acceptedAt: string | null = data.accepted_at ?? null;
+  const acceptedName: string | null = data.accepted_name ?? null;
   const qd: QuoteDraftPayload = data.quote_data as QuoteDraftPayload;
   const createdAt = data.created_at as string;
   const branding = qd.branding;
@@ -316,6 +321,24 @@ export default async function SharedQuotePage({
             </div>
           </section>
         )}
+
+        {/* Accept + contact the painter */}
+        <ClientQuoteActions
+          token={token}
+          businessName={branding.businessName}
+          phone={branding.phone}
+          email={branding.businessEmail}
+          customerName={client.customerName}
+          total={summary.grandTotal}
+          canAccept={isUnlocked && isLatest}
+          cannotAcceptReason={
+            !isLatest
+              ? "This quote has been updated since this link was sent. Ask for the latest version before accepting."
+              : null
+          }
+          acceptedAt={acceptedAt}
+          acceptedName={acceptedName}
+        />
 
         {/* Footer */}
         <footer className="mt-12 border-t border-[var(--line)] pt-6 text-center">

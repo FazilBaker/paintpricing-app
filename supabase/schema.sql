@@ -47,6 +47,14 @@ create table if not exists public.quotes (
   is_latest boolean not null default true,
   share_token text unique,
   is_unlocked boolean not null default false,
+  -- Tracking (see migrations/20261221_quote_tracking.sql for the guard trigger)
+  sent_at timestamptz,
+  first_viewed_at timestamptz,
+  last_viewed_at timestamptz,
+  view_count integer not null default 0,
+  accepted_at timestamptz,
+  accepted_name text,
+  followed_up_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

@@ -171,7 +171,9 @@
   border-radius: 50%;
   flex-shrink: 0;
 }
-.pp-dot-sent    { background: var(--ok); box-shadow: 0 0 0 3px #D1FAE5; }
+.pp-dot-sent    { background: var(--navy-500); box-shadow: 0 0 0 3px var(--navy-50); }
+.pp-dot-viewed  { background: #2563EB; box-shadow: 0 0 0 3px #DBEAFE; }
+.pp-dot-accepted { background: var(--ok); box-shadow: 0 0 0 3px #D1FAE5; }
 .pp-dot-locked  { background: var(--amber-500); box-shadow: 0 0 0 3px var(--amber-100); }
 .pp-dot-draft   { background: var(--muted-2); box-shadow: 0 0 0 3px var(--navy-50); }
 

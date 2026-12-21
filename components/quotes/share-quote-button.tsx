@@ -4,9 +4,12 @@ import { useState } from "react";
 import { Copy, Check, Send, Share2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { markQuoteSentAction } from "@/app/quote-tracking-actions";
 
 interface ShareQuoteButtonProps {
   shareUrl: string;
+  /** When given, using any of these buttons marks the quote as sent. */
+  quoteId?: string;
   clientEmail?: string;
   clientName?: string;
   quoteTitle?: string;
@@ -14,13 +17,19 @@ interface ShareQuoteButtonProps {
 
 export function ShareQuoteButton({
   shareUrl,
+  quoteId,
   clientEmail,
   clientName,
   quoteTitle,
 }: ShareQuoteButtonProps) {
   const [copied, setCopied] = useState(false);
 
+  function markSent() {
+    if (quoteId) markQuoteSentAction(quoteId).catch(() => {});
+  }
+
   async function handleCopy() {
+    markSent();
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
@@ -39,6 +48,7 @@ export function ShareQuoteButton({
   }
 
   function handleEmail() {
+    markSent();
     const subject = encodeURIComponent(
       quoteTitle ? `Your quote: ${quoteTitle}` : "Your painting quote"
     );
@@ -53,6 +63,7 @@ export function ShareQuoteButton({
   }
 
   async function handleShare() {
+    markSent();
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
         await navigator.share({

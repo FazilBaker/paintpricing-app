@@ -11,6 +11,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { DeleteQuoteButton } from "@/components/quotes/delete-quote-button";
 import { ShareQuoteButton } from "@/components/quotes/share-quote-button";
 import { TrackedLink } from "@/components/analytics/tracked-link";
+import { QuoteActivityCard } from "@/components/quotes/quote-activity-card";
+import { getQuoteStatus, needsFollowUp, QUOTE_STATUS_LABEL } from "@/lib/quote-status";
 
 export default async function QuoteDetailPage({
   params,
@@ -59,6 +61,8 @@ export default async function QuoteDetailPage({
   };
 
   const isUnlocked = quote.isUnlocked;
+  const status = getQuoteStatus(data);
+  const followUpDue = needsFollowUp(data);
   const shareToken: string | null = data.share_token ?? null;
   const shareUrl = shareToken
     ? `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://app.paintpricing.com"}/q/${shareToken}`
@@ -106,6 +110,7 @@ export default async function QuoteDetailPage({
           {isUnlocked && shareUrl && (
             <ShareQuoteButton
               shareUrl={shareUrl}
+              quoteId={quote.id}
               clientEmail={quote.quoteData.client.customerEmail}
               clientName={quote.quoteData.client.customerName}
               quoteTitle={quote.quoteData.client.quoteTitle}
@@ -135,9 +140,15 @@ export default async function QuoteDetailPage({
         <div className="flex items-start justify-between gap-5">
           <div>
             <div className="flex items-center gap-2.5 mb-2.5">
-              {isUnlocked ? (
-                <span className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full" style={{ background: "#D1FAE5", color: "var(--ok)" }}>
-                  <span className="w-2 h-2 rounded-full" style={{ background: "var(--ok)", boxShadow: "0 0 0 3px #D1FAE5" }} /> Sent
+              {isUnlocked || status === "accepted" ? (
+                <span
+                  className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full"
+                  style={{
+                    background: status === "accepted" ? "#D1FAE5" : status === "viewed" ? "#DBEAFE" : status === "sent" ? "var(--navy-50)" : "var(--line-2)",
+                    color: status === "accepted" ? "var(--ok)" : status === "viewed" ? "#1D4ED8" : status === "sent" ? "var(--navy-700)" : "var(--muted)",
+                  }}
+                >
+                  <span className={`pp-dot pp-dot-${status}`} /> {QUOTE_STATUS_LABEL[status]}
                 </span>
               ) : (
                 <span className="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full" style={{ background: "var(--amber-50)", color: "var(--amber-600)" }}>
@@ -335,12 +346,35 @@ export default async function QuoteDetailPage({
                 {shareUrl && (
                   <ShareQuoteButton
                     shareUrl={shareUrl}
+                    quoteId={quote.id}
                     clientEmail={quote.quoteData.client.customerEmail}
                     clientName={quote.quoteData.client.customerName}
                     quoteTitle={quote.quoteData.client.quoteTitle}
                   />
                 )}
               </div>
+            )}
+
+            {/* What happened after it was sent */}
+            {isUnlocked && (
+              <QuoteActivityCard
+                quoteId={quote.id}
+                status={status}
+                needsFollowUp={followUpDue}
+                shareUrl={shareUrl}
+                sentAt={data.sent_at ?? null}
+                firstViewedAt={data.first_viewed_at ?? null}
+                lastViewedAt={data.last_viewed_at ?? null}
+                viewCount={data.view_count ?? 0}
+                acceptedAt={data.accepted_at ?? null}
+                acceptedName={data.accepted_name ?? null}
+                followedUpAt={data.followed_up_at ?? null}
+                customerName={quote.quoteData.client.customerName}
+                customerPhone={quote.quoteData.client.customerPhone}
+                customerEmail={quote.quoteData.client.customerEmail}
+                projectAddress={quote.projectAddress}
+                businessName={viewer.profile?.businessName}
+              />
             )}
 
             {/* Totals */}

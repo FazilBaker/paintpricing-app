@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, MessageSquare, Plus } from "lucide-react";
 
 import {
   getViewer,
@@ -12,13 +12,15 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { Button } from "@/components/ui/button";
+import {
+  FOLLOW_UP_AFTER_DAYS,
+  getQuoteStatus,
+  needsFollowUp,
+  QUOTE_STATUS_LABEL,
+  statusDetail,
+  timeAgo,
+} from "@/lib/quote-status";
 
-function quoteStatus(quote: { is_unlocked?: boolean; pdf_url?: string | null }) {
-  if (quote.is_unlocked) return "sent";
-  return "locked";
-}
-
-const statusLabel = { sent: "Sent", locked: "Locked", draft: "Draft" } as const;
 
 export default async function DashboardPage() {
   const viewer = await getViewer();
@@ -30,11 +32,15 @@ export default async function DashboardPage() {
   const { data: quotes } = supabase
     ? await supabase
         .from("quotes")
-        .select("id, client_name, project_address, total, created_at, pdf_url, version, is_latest, is_unlocked")
+        // "*" so the list keeps working whether or not the tracking columns exist yet.
+        .select("*")
         .eq("user_id", viewer.user.id)
         .eq("is_latest", true)
         .order("created_at", { ascending: false })
     : { data: null };
+
+  const now = new Date();
+  const followUps = (quotes ?? []).filter((q) => needsFollowUp(q, now));
 
   const isPaid = hasPaidAccess(viewer.profile);
   const remaining = quotesRemaining(viewer.profile);
@@ -58,9 +64,43 @@ export default async function DashboardPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         {/* Quote list */}
         <div className="space-y-2">
+          {/* Quotes nobody has answered, oldest touch first. Follow-ups go from the painter's own phone. */}
+          {followUps.length > 0 && (
+            <div
+              className="rounded-[var(--radius-lg)] border p-4 mb-4"
+              style={{ borderColor: "var(--amber-500)", background: "var(--amber-50)" }}
+            >
+              <div className="flex items-center gap-2">
+                <MessageSquare className="h-4 w-4" style={{ color: "var(--amber-600)" }} />
+                <p className="font-semibold text-[15px]">
+                  {followUps.length} quote{followUps.length === 1 ? " needs" : "s need"} a follow-up
+                </p>
+              </div>
+              <p className="text-sm text-[var(--muted)] mt-1">
+                No answer for {FOLLOW_UP_AFTER_DAYS}+ days. Open one and tap Text to nudge them from your phone.
+              </p>
+              <div className="mt-3 space-y-1.5">
+                {followUps.map((q) => (
+                  <Link
+                    key={q.id}
+                    href={`/quotes/${q.id}`}
+                    className="flex items-center justify-between gap-3 rounded-[var(--radius)] bg-white px-3 py-2 text-sm border border-[var(--line)] hover:border-[var(--amber-500)]"
+                  >
+                    <span className="min-w-0 truncate">
+                      <span className="font-semibold">{q.client_name || "Untitled quote"}</span>
+                      <span className="text-[var(--muted)]"> · {statusDetail(q, now) ?? `Sent ${timeAgo(q.sent_at ?? q.created_at, now)}`}</span>
+                    </span>
+                    <span className="font-mono font-semibold shrink-0">{formatCurrency(Number(q.total))}</span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
           {quotes?.length ? (
             quotes.map((quote) => {
-              const status = quoteStatus(quote);
+              const status = getQuoteStatus(quote);
+              const detail = statusDetail(quote, now);
               return (
                 <Link
                   key={quote.id}
@@ -74,9 +114,17 @@ export default async function DashboardPage() {
                     <p className="text-sm text-[var(--muted)] mt-0.5 truncate">
                       {quote.project_address} · {formatDate(quote.created_at)}
                     </p>
+                    {detail && (
+                      <p
+                        className="text-xs font-medium mt-1 truncate"
+                        style={{ color: status === "accepted" ? "var(--ok)" : status === "viewed" ? "#1D4ED8" : "var(--muted)" }}
+                      >
+                        {detail}
+                      </p>
+                    )}
                   </div>
                   <span className="text-xs text-[var(--muted)] uppercase tracking-wider font-semibold shrink-0 hidden sm:block">
-                    {statusLabel[status]}
+                    {QUOTE_STATUS_LABEL[status]}
                   </span>
                   <span className="font-mono text-[17px] font-semibold shrink-0" style={{ letterSpacing: "-0.01em", minWidth: 80, textAlign: "right" }}>
                     {formatCurrency(Number(quote.total))}

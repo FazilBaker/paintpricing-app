@@ -43,6 +43,19 @@ export async function GET(
     );
   }
 
+  // Downloading the PDF is how many painters send a quote, so count it as sent (first time only).
+  // Never let tracking get in the way of the download.
+  try {
+    await supabase
+      .from("quotes")
+      .update({ sent_at: new Date().toISOString() })
+      .eq("id", quoteId)
+      .eq("user_id", user.id)
+      .is("sent_at", null);
+  } catch {
+    // non-fatal
+  }
+
   let pdf: Buffer;
   try {
     pdf = await renderToBuffer(
