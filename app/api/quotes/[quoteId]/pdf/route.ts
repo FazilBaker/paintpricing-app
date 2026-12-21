@@ -6,10 +6,17 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { QuoteDraftPayload } from "@/lib/types";
 
 export async function GET(
-  _: Request,
+  request: Request,
   context: { params: Promise<{ quoteId: string }> },
 ) {
   const { quoteId } = await context.params;
+
+  // Router prefetches (a link scrolled into view or hovered) are not downloads: don't render the
+  // PDF and, above all, don't mark the quote as sent.
+  const h = request.headers;
+  if (h.get("next-router-prefetch") || h.get("rsc") || h.get("purpose") === "prefetch" || h.get("sec-purpose")?.includes("prefetch")) {
+    return new NextResponse(null, { status: 204 });
+  }
   const supabase = await createSupabaseServerClient();
 
   if (!supabase) {

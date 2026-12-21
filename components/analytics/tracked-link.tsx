@@ -22,9 +22,13 @@ export function TrackedLink({
   event: AnalyticsEvent;
   eventProps?: Record<string, string | number | boolean | null | undefined>;
 }) {
+  // Never prefetch API routes: Next prefetches links in view or on hover, and a prefetch of the
+  // PDF route used to render a PDF and mark the quote as sent without anyone clicking.
+  const isApi = typeof props.href === "string" && props.href.startsWith("/api/");
   return (
     <Link
       {...props}
+      {...(isApi ? { prefetch: false } : {})}
       onClick={(e) => {
         track(event, eventProps);
         onClick?.(e);
