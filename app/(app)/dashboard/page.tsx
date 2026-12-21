@@ -12,6 +12,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { Button } from "@/components/ui/button";
+import { EnableAlerts } from "@/components/pwa/enable-alerts";
 import {
   FOLLOW_UP_AFTER_DAYS,
   getQuoteStatus,
@@ -42,6 +43,27 @@ export default async function DashboardPage() {
   const now = new Date();
   const followUps = (quotes ?? []).filter((q) => needsFollowUp(q, now));
 
+  // The money view: what's out waiting on a decision, and what was won this month.
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+  let waitingTotal = 0;
+  let waitingCount = 0;
+  let wonTotal = 0;
+  let wonCount = 0;
+  let wonAfterFollowUp = 0;
+  for (const q of quotes ?? []) {
+    const st = getQuoteStatus(q);
+    if (st === "sent" || st === "viewed") {
+      waitingTotal += Number(q.total ?? 0);
+      waitingCount += 1;
+    }
+    if (st === "accepted" && q.accepted_at && new Date(q.accepted_at).getTime() >= monthStart) {
+      wonTotal += Number(q.total ?? 0);
+      wonCount += 1;
+      if (q.followed_up_at && new Date(q.followed_up_at).getTime() < new Date(q.accepted_at).getTime()) wonAfterFollowUp += 1;
+    }
+  }
+  const showMoney = waitingCount > 0 || wonCount > 0;
+
   const isPaid = hasPaidAccess(viewer.profile);
   const remaining = quotesRemaining(viewer.profile);
 
@@ -64,6 +86,31 @@ export default async function DashboardPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         {/* Quote list */}
         <div className="space-y-2">
+          {(quotes?.length ?? 0) > 0 && <EnableAlerts />}
+
+          {showMoney && (
+            <div className="grid grid-cols-2 gap-2 mb-4">
+              <div className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Waiting on clients</p>
+                <p className="font-mono text-[22px] font-semibold mt-1">{formatCurrency(waitingTotal)}</p>
+                <p className="text-xs text-[var(--muted)] mt-0.5">
+                  {waitingCount} quote{waitingCount === 1 ? "" : "s"} out for a decision
+                </p>
+              </div>
+              <div className="rounded-[var(--radius-lg)] border bg-[var(--surface)] p-4" style={{ borderColor: wonCount ? "var(--ok)" : "var(--line)" }}>
+                <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: wonCount ? "var(--ok)" : "var(--muted)" }}>
+                  Won this month
+                </p>
+                <p className="font-mono text-[22px] font-semibold mt-1">{formatCurrency(wonTotal)}</p>
+                <p className="text-xs text-[var(--muted)] mt-0.5">
+                  {wonCount
+                    ? `${wonCount} accepted${wonAfterFollowUp ? `, ${wonAfterFollowUp} after a follow-up` : ""}`
+                    : "Accepted quotes show up here"}
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Quotes nobody has answered, oldest touch first. Follow-ups go from the painter's own phone. */}
           {followUps.length > 0 && (
             <div

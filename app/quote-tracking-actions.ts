@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 
 import { getViewer } from "@/lib/auth";
+import { notifyUser } from "@/lib/push-notify";
+import { acceptedAlert, viewedAlert } from "@/lib/quote-status";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 
 /*
@@ -22,7 +24,7 @@ export async function recordQuoteViewAction(token: string): Promise<void> {
 
     const { data: quote } = await admin
       .from("quotes")
-      .select("id, user_id, view_count, first_viewed_at, last_viewed_at")
+      .select("id, user_id, client_name, project_address, total, view_count, first_viewed_at, last_viewed_at")
       .eq("share_token", token)
       .single();
     if (!quote) return;
@@ -45,6 +47,13 @@ export async function recordQuoteViewAction(token: string): Promise<void> {
       .eq("id", quote.id);
 
     revalidatePath("/dashboard");
+
+    // Buzz the painter on the first open, and when the client comes back after a day away
+    // (a strong sign they're deciding). Not on every refresh.
+    const returning = Boolean(quote.last_viewed_at) && now.getTime() - last >= 24 * 60 * 60 * 1000;
+    if (!quote.first_viewed_at || returning) {
+      await notifyUser(quote.user_id, viewedAlert(quote, returning));
+    }
   } catch (err) {
     console.error("[recordQuoteView] failed", err);
   }
@@ -63,7 +72,7 @@ export async function acceptQuoteAction(token: string, rawName: string): Promise
 
     const { data: quote, error } = await admin
       .from("quotes")
-      .select("id, is_unlocked, is_latest, accepted_at, accepted_name")
+      .select("id, user_id, client_name, project_address, total, is_unlocked, is_latest, accepted_at, accepted_name")
       .eq("share_token", token)
       .single();
     if (error || !quote) return { ok: false, error: "This quote link is no longer valid." };
@@ -88,6 +97,7 @@ export async function acceptQuoteAction(token: string, rawName: string): Promise
 
     revalidatePath("/dashboard");
     revalidatePath(`/quotes/${quote.id}`);
+    await notifyUser(quote.user_id, acceptedAlert(quote, name));
     return { ok: true, acceptedAt, name };
   } catch (err) {
     console.error("[acceptQuote] failed", err);

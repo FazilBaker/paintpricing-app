@@ -9,7 +9,12 @@ import { PayPalProvider, PayPalSubscribeButton } from "@/components/billing/payp
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const planFeatures = {
-  monthly: ["Unlimited quotes", "Branded PDFs", "Shareable links"],
+  monthly: [
+    "Unlimited quotes",
+    "See when clients open and accept",
+    "Follow-up reminders on your phone",
+    "Branded PDFs and quote links",
+  ],
   yearly: ["Everything in Monthly", "2 months free", "Priority support"],
 };
 

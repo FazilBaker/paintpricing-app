@@ -65,7 +65,7 @@ export function QuoteActivityCard(props: QuoteActivityCardProps) {
   const firstName = (customerName ?? "").trim().split(/\s+/)[0] ?? "";
   const message =
     `Hi${firstName ? ` ${firstName}` : ""}, just checking you got the painting quote I sent` +
-    `${projectAddress ? ` for ${projectAddress}` : ""}. Happy to answer any questions.` +
+    `${projectAddress ? ` for ${projectAddress}` : ""}. Happy to answer any questions, or just reply YES and I'll get you booked in.` +
     `${shareUrl ? ` Here it is again: ${shareUrl}` : ""}` +
     `${businessName ? `\n\n${businessName}` : ""}`;
 
