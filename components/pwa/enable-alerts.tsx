@@ -34,10 +34,10 @@ function isStandalone() {
 
 /**
  * Lets the painter turn on phone/desktop alerts: client opened a quote, client accepted, and the
- * day 2/5/10 follow-up nudges. Hidden entirely when the server has no push keys.
+ * day 2/5/10 follow-up nudges. Hidden entirely when the server has no push keys. The public key
+ * comes from the server (lib/web-push.ts vapidPublicKey) so it can be derived, not hard-coded.
  */
-export function EnableAlerts() {
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+export function EnableAlerts({ publicKey }: { publicKey: string | null }) {
   const [state, setState] = useState<State>("checking");
   const [message, setMessage] = useState<string | null>(null);
   const [dismissed, setDismissed] = useState(true);

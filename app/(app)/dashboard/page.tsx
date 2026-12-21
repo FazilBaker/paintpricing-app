@@ -13,6 +13,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { Button } from "@/components/ui/button";
 import { EnableAlerts } from "@/components/pwa/enable-alerts";
+import { vapidPublicKey } from "@/lib/web-push";
 import {
   FOLLOW_UP_AFTER_DAYS,
   getQuoteStatus,
@@ -86,7 +87,7 @@ export default async function DashboardPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         {/* Quote list */}
         <div className="space-y-2">
-          {(quotes?.length ?? 0) > 0 && <EnableAlerts />}
+          {(quotes?.length ?? 0) > 0 && <EnableAlerts publicKey={vapidPublicKey()} />}
 
           {showMoney && (
             <div className="grid grid-cols-2 gap-2 mb-4">

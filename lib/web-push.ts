@@ -2,6 +2,7 @@ import "server-only";
 
 import {
   createCipheriv,
+  createHash,
   createECDH,
   createPrivateKey,
   hkdfSync,
@@ -15,9 +16,14 @@ import {
  * services (Google FCM, Apple, Mozilla) are free and are what every browser uses; there is no
  * account, no sending reputation and nothing to get flagged.
  *
- * Keys: NEXT_PUBLIC_VAPID_PUBLIC_KEY is the uncompressed P-256 public key (65 bytes, base64url),
- * VAPID_PRIVATE_KEY is its private scalar (32 bytes, base64url). Generate a pair with
- * `node scripts/generate-vapid-keys.mjs`. Without both, every send is skipped and logged once.
+ * Keys: by default the VAPID key pair is derived from SUPABASE_SERVICE_ROLE_KEY with HKDF, so no
+ * extra secret has to be stored anywhere. The derived key can't be turned back into the service
+ * key. If that secret is ever rotated the push key changes too, and painters have to turn alerts
+ * on again (the app re-subscribes them on their next visit if their browser allows it).
+ *
+ * To pin the keys instead, set both NEXT_PUBLIC_VAPID_PUBLIC_KEY (65-byte uncompressed P-256 public
+ * key, base64url) and VAPID_PRIVATE_KEY (32-byte scalar, base64url); generate a pair with
+ * `node scripts/generate-vapid-keys.mjs`.
  */
 
 export type PushSubscriptionKeys = { endpoint: string; p256dh: string; auth: string };
@@ -44,12 +50,54 @@ export function b64urlDecode(s: string): Buffer {
   return Buffer.from(s.replace(/-/g, "+").replace(/_/g, "/") + pad, "base64");
 }
 
+// P-256 group order: a private scalar must be in [1, n-1].
+const P256_ORDER = BigInt("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
+
+let cachedKeys: { publicKey: string; privateKey: string } | null | undefined;
+
+/** Derive a stable P-256 key pair from a server secret (deterministic, one-way). */
+export function deriveVapidKeys(secret: string): { publicKey: string; privateKey: string } {
+  for (let counter = 0; counter < 100; counter++) {
+    const d = Buffer.from(
+      hkdfSync("sha256", Buffer.from(secret), Buffer.from("paintpricing-web-push"), Buffer.from(`vapid-p256-v1:${counter}`), 32),
+    );
+    const n = BigInt(`0x${d.toString("hex")}`);
+    if (n === BigInt(0) || n >= P256_ORDER) continue;
+    const ecdh = createECDH("prime256v1");
+    ecdh.setPrivateKey(d);
+    return { publicKey: b64urlEncode(ecdh.getPublicKey()), privateKey: b64urlEncode(d) };
+  }
+  throw new Error("Could not derive a VAPID key");
+}
+
+/** The VAPID key pair in use, or null when push can't be configured on this server. */
+export function getVapidKeys(): { publicKey: string; privateKey: string } | null {
+  if (cachedKeys !== undefined) return cachedKeys;
+  const pinnedPublic = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const pinnedPrivate = process.env.VAPID_PRIVATE_KEY;
+  if (pinnedPublic && pinnedPrivate) {
+    cachedKeys = { publicKey: pinnedPublic, privateKey: pinnedPrivate };
+  } else if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    cachedKeys = deriveVapidKeys(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  } else {
+    cachedKeys = null;
+  }
+  return cachedKeys;
+}
+
+/** Public half, safe to send to the browser. */
 export function vapidPublicKey(): string | null {
-  return process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || null;
+  return getVapidKeys()?.publicKey ?? null;
 }
 
 export function isPushConfigured(): boolean {
-  return Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+  return getVapidKeys() !== null;
+}
+
+/** Short fingerprint of the public key, for checking which key a deploy uses without exposing anything. */
+export function vapidKeyFingerprint(): string | null {
+  const pub = vapidPublicKey();
+  return pub ? createHash("sha256").update(pub).digest("hex").slice(0, 8) : null;
 }
 
 /** ES256 JWT for the push service at `audience` (scheme + host of the endpoint). */
@@ -111,9 +159,9 @@ export function encryptPayload(
 
 /** Send one notification. `gone` means the browser unsubscribed and the row should be deleted. */
 export async function sendPush(sub: PushSubscriptionKeys, message: PushMessage): Promise<PushResult> {
-  const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  const privateKey = process.env.VAPID_PRIVATE_KEY;
-  if (!publicKey || !privateKey) return { ok: false, gone: false, error: "VAPID keys not configured" };
+  const keys = getVapidKeys();
+  if (!keys) return { ok: false, gone: false, error: "VAPID keys not configured" };
+  const { publicKey, privateKey } = keys;
 
   let audience: string;
   try {
