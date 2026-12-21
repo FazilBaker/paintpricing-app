@@ -152,7 +152,7 @@ export default async function InvoiceDetailPage({
 
           {/* Record payment */}
           {open && (
-            <form action={recordPaymentAction} className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-5" style={{ boxShadow: "var(--shadow-sm)" }}>
+            <form key={`pay-${due}-${invoice.payments.length}`} action={recordPaymentAction} className="space-y-3 rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-5" style={{ boxShadow: "var(--shadow-sm)" }}>
               <input type="hidden" name="invoiceId" value={invoice.id} />
               <p className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Record a payment</p>
               <div className="grid grid-cols-2 gap-2">

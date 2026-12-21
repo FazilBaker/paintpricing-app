@@ -160,7 +160,7 @@ export function InvoicePdfDocument({
           ) : null}
         </View>
         <Text style={s.footer} fixed>
-          {b.businessName} · {formatInvoiceNumber(invoice.number)}
+          {b.businessName}  |  {formatInvoiceNumber(invoice.number)}
         </Text>
       </Page>
     </Document>

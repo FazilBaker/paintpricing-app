@@ -117,7 +117,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                   </p>
                   <p className="mt-0.5 truncate text-sm text-[var(--muted)]">
                     {INVOICE_KIND_LABEL[inv.kind]} · issued {formatIsoDate(inv.issueDate)}
-                    {inv.dueDate && (inv.status === "unpaid" || inv.status === "partly_paid") ? ` · due ${formatIsoDate(inv.dueDate)}` : ""}
+                    {inv.dueDate && (inv.status === "unpaid" || inv.status === "partly_paid")
+                      ? inv.dueDate <= inv.issueDate ? " · due on receipt" : ` · due ${formatIsoDate(inv.dueDate)}`
+                      : ""}
                   </p>
                 </div>
                 <span className={`pp-status pp-status-${od ? "overdue" : inv.status} hidden sm:inline-flex`}>
