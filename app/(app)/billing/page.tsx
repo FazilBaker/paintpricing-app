@@ -5,7 +5,7 @@ import { BILLING_COPY } from "@/lib/constants";
 import { getViewer, hasConfiguredRates, hasPaidAccess, quotesRemaining } from "@/lib/auth";
 import { isPaypalConfigured } from "@/lib/env";
 import { formatCurrency } from "@/lib/utils";
-import { PayPalSubscribeButton } from "@/components/billing/paypal-subscribe-button";
+import { PayPalProvider, PayPalSubscribeButton } from "@/components/billing/paypal-subscribe-button";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const planFeatures = {
@@ -96,7 +96,8 @@ export default async function BillingPage({
         </div>
       )}
 
-      {/* Plan cards */}
+      {/* Plan cards. One shared PayPal loader, so both plans get buttons. */}
+      <PayPalWrap enabled={paypalReady}>
       <div className="grid gap-5 sm:grid-cols-2 items-start pt-5 max-w-[760px] mx-auto">
         {/* Monthly */}
         <div
@@ -123,7 +124,6 @@ export default async function BillingPage({
           {paypalReady ? (
             <PayPalSubscribeButton
               cycle="monthly"
-              clientId={process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID!}
               planId={process.env.NEXT_PUBLIC_PAYPAL_PLAN_MONTHLY!}
               userId={viewer.user!.id}
             />
@@ -170,7 +170,6 @@ export default async function BillingPage({
           {paypalReady ? (
             <PayPalSubscribeButton
               cycle="yearly"
-              clientId={process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID!}
               planId={process.env.NEXT_PUBLIC_PAYPAL_PLAN_YEARLY!}
               userId={viewer.user!.id}
             />
@@ -184,6 +183,7 @@ export default async function BillingPage({
           )}
         </div>
       </div>
+      </PayPalWrap>
 
       {/* Money-back guarantee */}
       <div
@@ -199,4 +199,9 @@ export default async function BillingPage({
       </div>
     </main>
   );
+}
+
+function PayPalWrap({ enabled, children }: { enabled: boolean; children: React.ReactNode }) {
+  if (!enabled) return <>{children}</>;
+  return <PayPalProvider clientId={process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID!}>{children}</PayPalProvider>;
 }
