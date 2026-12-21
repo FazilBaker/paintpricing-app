@@ -12,6 +12,8 @@ import { DeleteQuoteButton } from "@/components/quotes/delete-quote-button";
 import { ShareQuoteButton } from "@/components/quotes/share-quote-button";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { QuoteActivityCard } from "@/components/quotes/quote-activity-card";
+import { QuoteInvoicesCard } from "@/components/invoices/quote-invoices-card";
+import { normalizeInvoice } from "@/lib/invoices";
 import { SeeItWorkCard } from "@/components/quotes/see-it-work-card";
 import { vapidPublicKey } from "@/lib/web-push";
 import { getQuoteStatus, needsFollowUp, QUOTE_STATUS_LABEL } from "@/lib/quote-status";
@@ -86,6 +88,16 @@ export default async function QuoteDetailPage({
 
   const versions = versionRows ?? [];
   const hasVersions = versions.length > 1;
+
+  // Invoices for this job, across every version of the quote.
+  const familyIds = versions.length ? versions.map((v) => String(v.id)) : [quote.id];
+  const { data: invoiceRows } = await supabase
+    .from("invoices")
+    .select("*")
+    .in("quote_id", familyIds)
+    .eq("user_id", viewer.user.id)
+    .order("number", { ascending: true });
+  const invoices = (invoiceRows ?? []).map((r) => normalizeInvoice(r as Record<string, unknown>));
 
   const allItems = quote.quoteData.items ?? [];
   const legacyRooms = !allItems.length ? (quote.quoteData.summary.rooms ?? []) : [];
@@ -384,6 +396,18 @@ export default async function QuoteDetailPage({
                 customerEmail={quote.quoteData.client.customerEmail}
                 projectAddress={quote.projectAddress}
                 businessName={viewer.profile?.businessName}
+              />
+            )}
+
+            {/* Invoices for this job */}
+            {isUnlocked && (
+              <QuoteInvoicesCard
+                quoteId={quote.id}
+                quoteTotal={quote.total}
+                invoices={invoices}
+                canInvoice={isUnlocked}
+                isLatest={quote.isLatest}
+                hasPaymentSetup={Boolean(viewer.profile?.paymentLink || viewer.profile?.paymentInstructions)}
               />
             )}
 

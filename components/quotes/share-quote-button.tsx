@@ -13,6 +13,10 @@ interface ShareQuoteButtonProps {
   clientEmail?: string;
   clientName?: string;
   quoteTitle?: string;
+  /** Bound server action fired in the background on copy, send or share (used by invoices). */
+  onShared?: () => Promise<void>;
+  /** Wording for the email body and share sheet. Defaults to "quote". */
+  documentLabel?: string;
 }
 
 export function ShareQuoteButton({
@@ -21,11 +25,14 @@ export function ShareQuoteButton({
   clientEmail,
   clientName,
   quoteTitle,
+  onShared,
+  documentLabel = "quote",
 }: ShareQuoteButtonProps) {
   const [copied, setCopied] = useState(false);
 
   function markSent() {
     if (quoteId) markQuoteSentAction(quoteId).catch(() => {});
+    if (onShared) onShared().catch(() => {});
   }
 
   async function handleCopy() {
@@ -50,11 +57,11 @@ export function ShareQuoteButton({
   function handleEmail() {
     markSent();
     const subject = encodeURIComponent(
-      quoteTitle ? `Your quote: ${quoteTitle}` : "Your painting quote"
+      quoteTitle ? `Your ${documentLabel}: ${quoteTitle}` : `Your painting ${documentLabel}`
     );
     const greeting = clientName ? `Hi ${clientName},` : "Hi,";
     const body = encodeURIComponent(
-      `${greeting}\n\nHere is your painting quote:\n${shareUrl}\n\nPlease let me know if you have any questions.\n\nThank you!`
+      `${greeting}\n\nHere is your painting ${documentLabel}:\n${shareUrl}\n\nPlease let me know if you have any questions.\n\nThank you!`
     );
     const mailto = clientEmail
       ? `mailto:${clientEmail}?subject=${subject}&body=${body}`
@@ -67,7 +74,7 @@ export function ShareQuoteButton({
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
         await navigator.share({
-          title: quoteTitle ?? "Painting Quote",
+          title: quoteTitle ?? `Painting ${documentLabel}`,
           url: shareUrl,
         });
       } catch {

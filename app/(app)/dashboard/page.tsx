@@ -42,6 +42,28 @@ export default async function DashboardPage() {
         .order("created_at", { ascending: false })
     : { data: null };
 
+  // Invoices hang off whichever version was current when they were made. Roll them up to the job
+  // (root quote id) so the latest version in the list shows Invoiced or Paid.
+  const [{ data: familyRows }, { data: invoiceRows }] = supabase
+    ? await Promise.all([
+        supabase.from("quotes").select("id, parent_quote_id").eq("user_id", viewer.user.id),
+        supabase.from("invoices").select("quote_id, amount_paid").eq("user_id", viewer.user.id).neq("status", "void"),
+      ])
+    : [{ data: null }, { data: null }];
+  const rootOf = new Map<string, string>();
+  for (const r of familyRows ?? []) rootOf.set(String(r.id), String(r.parent_quote_id ?? r.id));
+  const paidByRoot = new Map<string, number>();
+  for (const inv of invoiceRows ?? []) {
+    if (!inv.quote_id) continue;
+    const root = rootOf.get(String(inv.quote_id)) ?? String(inv.quote_id);
+    paidByRoot.set(root, (paidByRoot.get(root) ?? 0) + Number(inv.amount_paid ?? 0));
+  }
+  function billingState(q: { id: string; parent_quote_id?: string | null; total?: number | string | null }) {
+    const paid = paidByRoot.get(String(q.parent_quote_id ?? q.id));
+    if (paid === undefined) return null;
+    return paid >= Number(q.total ?? 0) - 0.01 ? ("paid" as const) : ("invoiced" as const);
+  }
+
   const now = new Date();
   const followUps = (quotes ?? []).filter((q) => needsFollowUp(q, now));
 
@@ -151,6 +173,7 @@ export default async function DashboardPage() {
             quotes.map((quote) => {
               const status = getQuoteStatus(quote);
               const detail = statusDetail(quote, now);
+              const billing = billingState(quote);
               return (
                 <Link
                   key={quote.id}
@@ -158,7 +181,7 @@ export default async function DashboardPage() {
                   className="grid items-center gap-4 p-4 rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] transition-all hover:border-[var(--navy-500)] hover:shadow-[var(--shadow)] active:scale-[0.99] text-left"
                   style={{ gridTemplateColumns: "auto minmax(0,1fr) auto auto auto" }}
                 >
-                  <span className={`pp-dot pp-dot-${status}`} />
+                  <span className={`pp-dot pp-dot-${billing ?? status}`} />
                   <div className="min-w-0">
                     <p className="font-semibold text-[15px] truncate">{quote.client_name || "Untitled quote"}</p>
                     <p className="text-sm text-[var(--muted)] mt-0.5 truncate">
@@ -174,7 +197,7 @@ export default async function DashboardPage() {
                     )}
                   </div>
                   <span className="text-xs text-[var(--muted)] uppercase tracking-wider font-semibold shrink-0 hidden sm:block">
-                    {QUOTE_STATUS_LABEL[status]}
+                    {billing === "paid" ? "Paid" : billing === "invoiced" ? "Invoiced" : QUOTE_STATUS_LABEL[status]}
                   </span>
                   <span className="font-mono text-[17px] font-semibold shrink-0" style={{ letterSpacing: "-0.01em", minWidth: 80, textAlign: "right" }}>
                     {formatCurrency(Number(quote.total))}

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Home, Plus, Receipt, Settings, Shield } from "lucide-react";
+import { FileText, Home, Plus, Receipt, Settings, Shield } from "lucide-react";
 
 import { signOutAction } from "@/app/actions";
 import { isAdmin } from "@/lib/admin";
@@ -75,6 +75,7 @@ export default async function AppLayout({
           {[
             { href: "/dashboard", label: "Dashboard" },
             { href: "/quotes/new", label: "New Quote" },
+            { href: "/invoices", label: "Invoices" },
             { href: "/billing", label: "Billing" },
             { href: "/settings", label: "Settings" },
           ].map(({ href, label }) => (
@@ -131,6 +132,7 @@ export default async function AppLayout({
       <nav className="sm:hidden fixed bottom-0 left-0 right-0 z-50 flex items-center justify-around border-t border-[var(--line)] bg-[var(--surface)] safe-bottom">
         <NavLink href="/dashboard" icon={Home} label="Home" />
         <NavLink href="/quotes/new" icon={Plus} label="Quote" />
+        <NavLink href="/invoices" icon={FileText} label="Invoices" />
         <NavLink href="/billing" icon={Receipt} label="Billing" />
         <NavLink href="/settings" icon={Settings} label="Settings" />
         {isAdmin(viewer.user?.email) && (

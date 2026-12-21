@@ -11,6 +11,7 @@ import { sendLastCreditEmail, sendWelcomeEmail } from "@/lib/email";
 import { calculateQuoteSummary } from "@/lib/quote-engine";
 import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/supabase/server";
 import type { QuoteDraftPayload } from "@/lib/types";
+import { validatePaymentLink } from "@/lib/invoices";
 import { safeRedirect, toNullableNumber } from "@/lib/utils";
 import { profileSetupSchema, quoteDraftPayloadSchema } from "@/lib/validation";
 
@@ -505,6 +506,13 @@ export async function updateProfileAction(formData: FormData) {
 
   const input = validated.data;
 
+  // How the painter gets paid. Printed on their invoices; PaintPricing never handles the money.
+  const paymentLinkCheck = validatePaymentLink(String(formData.get("paymentLink") ?? ""));
+  if (!paymentLinkCheck.ok) {
+    redirectWithError("/settings", paymentLinkCheck.error);
+  }
+  const paymentInstructions = String(formData.get("paymentInstructions") ?? "").trim().slice(0, 600);
+
   // Handle logo upload
   const logo = formData.get("logo");
   let logoUrl: string | null = null;
@@ -542,6 +550,8 @@ export async function updateProfileAction(formData: FormData) {
     material_markup_percent: input.materialMarkupPercent,
     tax_percent: input.taxPercent,
     minimum_job_charge: input.minimumJobCharge,
+    payment_link: paymentLinkCheck.value,
+    payment_instructions: paymentInstructions || null,
   };
 
   if (logoUrl) {

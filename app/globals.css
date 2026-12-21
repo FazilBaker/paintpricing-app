@@ -176,6 +176,20 @@
 .pp-dot-accepted { background: var(--ok); box-shadow: 0 0 0 3px #D1FAE5; }
 .pp-dot-locked  { background: var(--amber-500); box-shadow: 0 0 0 3px var(--amber-100); }
 .pp-dot-draft   { background: var(--muted-2); box-shadow: 0 0 0 3px var(--navy-50); }
+.pp-dot-invoiced { background: var(--amber-500); box-shadow: 0 0 0 3px var(--amber-100); }
+.pp-dot-paid     { background: #0F766E; box-shadow: 0 0 0 3px #CCFBF1; }
+
+/* Invoice status pills */
+.pp-status {
+  display: inline-flex; align-items: center;
+  padding: 2px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.pp-status-unpaid      { background: var(--amber-50); color: var(--amber-600); }
+.pp-status-partly_paid { background: #FEF3C7; color: #92400E; }
+.pp-status-paid        { background: #CCFBF1; color: #0F766E; }
+.pp-status-void        { background: var(--navy-50); color: var(--muted-2); text-decoration: line-through; }
+.pp-status-overdue     { background: #FEE2E2; color: #B91C1C; }
 
 /* Logo mark */
 .pp-logo-mark {

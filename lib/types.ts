@@ -99,6 +99,10 @@ export type ProfileRecord = {
   logoUrl: string | null;
   website: string | null;
   customFields: CustomField[];
+  /** The painter's own payment link (PayPal.me, Stripe, Square, Venmo). Shown as Pay now on invoices. */
+  paymentLink: string | null;
+  /** Free text printed on invoices: Zelle details, checks payable to, and so on. */
+  paymentInstructions: string | null;
   billingStatus: BillingStatus;
   billingCycle: BillingCycle | null;
   paypalSubscriptionId: string | null;

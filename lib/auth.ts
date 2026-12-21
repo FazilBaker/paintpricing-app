@@ -17,6 +17,8 @@ function normalizeProfile(record: Record<string, unknown>): ProfileRecord {
     logoUrl: (record.logo_url as string | null) ?? null,
     website: (record.website as string | null) ?? null,
     customFields: (Array.isArray(record.custom_fields) ? record.custom_fields : []) as CustomField[],
+    paymentLink: (record.payment_link as string | null) ?? null,
+    paymentInstructions: (record.payment_instructions as string | null) ?? null,
     billingStatus: ((record.billing_status as BillingStatus | null) ?? "inactive"),
     billingCycle:
       ((record.billing_cycle as "monthly" | "yearly" | null) ?? null),
