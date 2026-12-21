@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Check, Mail, MessageSquare, Phone } from "lucide-react";
 
-import { acceptQuoteAction, recordQuoteViewAction } from "@/app/quote-tracking-actions";
+import { acceptQuoteAction, recordQuotePreviewAction, recordQuoteViewAction } from "@/app/quote-tracking-actions";
 import { track } from "@/lib/analytics";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
@@ -19,6 +19,8 @@ type ClientQuoteActionsProps = {
   cannotAcceptReason?: string | null;
   acceptedAt?: string | null;
   acceptedName?: string | null;
+  /** The painter opened their own link with ?preview=1: nothing is recorded or accepted. */
+  preview?: boolean;
 };
 
 /** tel: and sms: want digits only (plus a leading +). */
@@ -39,11 +41,13 @@ export function ClientQuoteActions({
   cannotAcceptReason,
   acceptedAt: initialAcceptedAt,
   acceptedName: initialAcceptedName,
+  preview = false,
 }: ClientQuoteActionsProps) {
   const [name, setName] = useState(customerName ?? "");
   const [acceptedAt, setAcceptedAt] = useState(initialAcceptedAt ?? null);
   const [acceptedName, setAcceptedName] = useState(initialAcceptedName ?? null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const recorded = useRef(false);
 
@@ -52,8 +56,13 @@ export function ClientQuoteActions({
   useEffect(() => {
     if (recorded.current) return;
     recorded.current = true;
-    recordQuoteViewAction(token).catch(() => {});
-  }, [token]);
+    if (preview) {
+      track("preview_opened");
+      recordQuotePreviewAction(token).catch(() => {});
+    } else {
+      recordQuoteViewAction(token).catch(() => {});
+    }
+  }, [token, preview]);
 
   const cleanPhone = phone ? phoneHref(phone) : "";
   const who = businessName || "your painter";
@@ -62,6 +71,10 @@ export function ClientQuoteActions({
   function handleAccept(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (preview) {
+      setNotice("This is your preview, so nothing was accepted. When your client taps this, the quote is marked Accepted and you get an alert.");
+      return;
+    }
     startTransition(async () => {
       const result = await acceptQuoteAction(token, name);
       if (result.ok) {
@@ -127,6 +140,11 @@ export function ClientQuoteActions({
             </button>
           </div>
           {error && <p className="mt-2 text-sm text-[var(--danger)]">{error}</p>}
+          {notice && (
+            <p className="mt-2 rounded-[var(--radius)] px-3 py-2 text-sm" style={{ background: "var(--navy-50)", color: "var(--navy-700)" }}>
+              {notice}
+            </p>
+          )}
           <p className="mt-3 text-xs text-[var(--muted)]">
             Accepting tells {who} you want to go ahead. Nothing is charged here.
           </p>

@@ -9,10 +9,13 @@ export const revalidate = 0;
 
 export default async function SharedQuotePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ preview?: string }>;
 }) {
   const { token } = await params;
+  const preview = (await searchParams).preview === "1";
 
   const supabase = createSupabaseAdminClient();
   if (!supabase) {
@@ -64,6 +67,13 @@ export default async function SharedQuotePage({
           >
             SAMPLE
           </p>
+        </div>
+      )}
+
+      {/* Painter previewing their own link: say so, so nobody mistakes it for the real thing. */}
+      {preview && (
+        <div className="sticky top-0 z-40 w-full px-4 py-2.5 text-center text-sm font-medium text-white" style={{ background: "var(--navy-700)" }}>
+          Preview: this is exactly what your client sees. Check your notifications for the alert you&apos;ll get when they open it.
         </div>
       )}
 
@@ -338,6 +348,7 @@ export default async function SharedQuotePage({
           }
           acceptedAt={acceptedAt}
           acceptedName={acceptedName}
+          preview={preview}
         />
 
         {/* Footer */}

@@ -59,6 +59,37 @@ export async function recordQuoteViewAction(token: string): Promise<void> {
   }
 }
 
+/**
+ * The painter opened their own quote with ?preview=1 to see what the client sees. Nothing is
+ * recorded as a view; the painter just gets the same alert a real open would send, so they feel
+ * it working before a real client ever opens one. Only while the quote has no real opens and
+ * isn't accepted, so a preview link can't be used to spam alerts on a live quote.
+ */
+export async function recordQuotePreviewAction(token: string): Promise<{ alerted: boolean }> {
+  try {
+    if (!token || token.length > 64) return { alerted: false };
+    const admin = createSupabaseAdminClient();
+    if (!admin) return { alerted: false };
+    const { data: quote } = await admin
+      .from("quotes")
+      .select("id, user_id, client_name, project_address, total, view_count, accepted_at")
+      .eq("share_token", token)
+      .single();
+    if (!quote || quote.accepted_at || (quote.view_count ?? 0) > 0) return { alerted: false };
+
+    const alert = viewedAlert(quote, false);
+    const delivered = await notifyUser(quote.user_id, {
+      ...alert,
+      body: "This is a preview. You'll get this same alert the moment your client opens the real link.",
+      tag: `preview-${quote.id}`,
+    });
+    return { alerted: delivered > 0 };
+  } catch (err) {
+    console.error("[recordQuotePreview] failed", err);
+    return { alerted: false };
+  }
+}
+
 export type AcceptResult = { ok: true; acceptedAt: string; name: string } | { ok: false; error: string };
 
 /** The client typed their name and tapped Accept on the public page. */

@@ -32,6 +32,43 @@ function isStandalone() {
   );
 }
 
+export type AlertSupport = "on" | "off" | "denied" | "ios-install" | "unsupported";
+
+/** Where this device stands on alerts, without asking for anything. */
+export async function getAlertSupport(): Promise<AlertSupport> {
+  const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  if (!supported) return isIos() && !isStandalone() ? "ios-install" : "unsupported";
+  if (Notification.permission === "denied") return "denied";
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    return sub && Notification.permission === "granted" ? "on" : "off";
+  } catch {
+    return "off";
+  }
+}
+
+/** Ask permission, subscribe this device and save it. Returns an error message, or null on success. */
+export async function turnOnAlerts(publicKey: string): Promise<string | null> {
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      return permission === "denied"
+        ? "Alerts are blocked for this site. Allow notifications for app.paintpricing.com in your browser settings."
+        : "Alerts weren't allowed. Try again and pick Allow.";
+    }
+    const reg = await navigator.serviceWorker.ready;
+    const sub =
+      (await reg.pushManager.getSubscription()) ??
+      (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyToBytes(publicKey) }));
+    const saved = await savePushSubscriptionAction(sub.toJSON(), navigator.userAgent);
+    return saved.ok ? null : saved.error;
+  } catch (err) {
+    console.error("[alerts] turn on failed", err);
+    return "Couldn't turn alerts on in this browser. Try again, or use Chrome or Safari.";
+  }
+}
+
 /**
  * Lets the painter turn on phone/desktop alerts: client opened a quote, client accepted, and the
  * day 2/5/10 follow-up nudges. Hidden entirely when the server has no push keys. The public key

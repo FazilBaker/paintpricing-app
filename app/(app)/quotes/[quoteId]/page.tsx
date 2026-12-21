@@ -12,6 +12,8 @@ import { DeleteQuoteButton } from "@/components/quotes/delete-quote-button";
 import { ShareQuoteButton } from "@/components/quotes/share-quote-button";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { QuoteActivityCard } from "@/components/quotes/quote-activity-card";
+import { SeeItWorkCard } from "@/components/quotes/see-it-work-card";
+import { vapidPublicKey } from "@/lib/web-push";
 import { getQuoteStatus, needsFollowUp, QUOTE_STATUS_LABEL } from "@/lib/quote-status";
 
 export default async function QuoteDetailPage({
@@ -181,6 +183,14 @@ export default async function QuoteDetailPage({
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
         {/* Line items */}
         <div>
+          {/* Before any client has opened it, let the painter feel the "they opened it" alert. */}
+          {isUnlocked && shareUrl && (status === "draft" || status === "sent") && (
+            <SeeItWorkCard
+              shareUrl={shareUrl}
+              customerName={quote.quoteData.client.customerName}
+              publicKey={vapidPublicKey()}
+            />
+          )}
           <div className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] overflow-hidden" style={{ boxShadow: "var(--shadow-sm)" }}>
             <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--line-2)]">
               <span className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">Line items</span>

@@ -18,6 +18,7 @@ export type AnalyticsEvent =
   | "pdf_exported"
   | "quote_followup_clicked"
   | "quote_accepted"
+  | "preview_opened"
   | "upgrade_clicked";
 
 /**
