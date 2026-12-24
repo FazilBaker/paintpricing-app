@@ -443,6 +443,14 @@ export async function resetPasswordAction(formData: FormData) {
     redirectWithError("/reset-password", error.message);
   }
 
+  // A new password should lock out anyone else signed in to this account
+  // (another browser, a lost phone, someone who had the old password).
+  // Keeps this session, revokes the rest.
+  const { error: signOutError } = await supabase.auth.signOut({ scope: "others" });
+  if (signOutError) {
+    console.error("resetPasswordAction: failed to revoke other sessions", signOutError.message);
+  }
+
   redirect("/dashboard");
 }
 
