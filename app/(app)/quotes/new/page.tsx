@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 import { getViewer, hasConfiguredRates } from "@/lib/auth";
+import { getBuilderDraft } from "@/lib/builder-draft-server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { QuoteDraftPayload } from "@/lib/types";
 import { QuoteBuilder } from "@/components/quotes/quote-builder";
@@ -54,9 +55,12 @@ export default async function NewQuotePage({
     }
   }
 
+  // A new quote can pick up the job the painter was building on another device or before they left.
+  const serverDraft = initialData ? null : await getBuilderDraft(viewer.user.id);
+
   return (
     <main className="container-shell py-6 pb-20">
-      <QuoteBuilder profile={viewer.profile} initialData={initialData} />
+      <QuoteBuilder profile={viewer.profile} initialData={initialData} serverDraft={serverDraft} />
     </main>
   );
 }

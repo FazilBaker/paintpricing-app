@@ -388,8 +388,18 @@ export async function createQuoteAction(formData: FormData) {
     })
     .eq("id", quoteId);
 
+  // The builder kept this job on the account while it was being built. It's a real quote now, so
+  // the "finish your quote" card must not offer it again. Edits never write a draft. Best effort:
+  // the columns may not exist yet, and a failed clear must not lose the save.
+  if (!parentQuoteId) {
+    await supabase
+      .from("profiles")
+      .update({ builder_draft: null, builder_draft_at: null })
+      .eq("id", viewer.user.id);
+  }
+
   revalidatePath("/dashboard");
-  redirect(`/quotes/${quoteId}`);
+  redirect(`/quotes/${quoteId}?saved=1`);
 }
 
 export async function forgotPasswordAction(formData: FormData) {

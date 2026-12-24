@@ -9,6 +9,7 @@ import {
   quotesRemaining,
 } from "@/lib/auth";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getBuilderDraft } from "@/lib/builder-draft-server";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { TrackedLink } from "@/components/analytics/tracked-link";
 import { Button } from "@/components/ui/button";
@@ -66,6 +67,15 @@ export default async function DashboardPage() {
 
   const now = new Date();
   const followUps = (quotes ?? []).filter((q) => needsFollowUp(q, now));
+
+  // Work that never reached a client: the job still in the builder, and quotes saved but not sent.
+  // Painters were pricing whole houses and stopping one step short, so this goes at the top.
+  const builderDraft = await getBuilderDraft(viewer.user.id);
+  const unsent = (quotes ?? []).filter((q) => {
+    const st = getQuoteStatus(q);
+    return st === "locked" || st === "draft";
+  });
+  const unsentTotal = unsent.reduce((sum, q) => sum + Number(q.total ?? 0), 0);
 
   // The money view: what's out waiting on a decision, and what was won this month.
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
@@ -132,6 +142,55 @@ export default async function DashboardPage() {
                     ? `${wonCount} accepted${wonAfterFollowUp ? `, ${wonAfterFollowUp} after a follow-up` : ""}`
                     : "Accepted quotes show up here"}
                 </p>
+              </div>
+            </div>
+          )}
+
+          {builderDraft && (
+            <div
+              className="flex flex-col gap-3 rounded-[var(--radius-lg)] border p-4 sm:flex-row sm:items-center sm:justify-between"
+              style={{ background: "var(--amber-50)", borderColor: "var(--amber-400)" }}
+            >
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--amber-600)" }}>
+                  Unfinished quote
+                </p>
+                <p className="text-[15px] font-semibold mt-0.5 truncate">
+                  {builderDraft.client.customerName?.trim() || "No client name yet"}
+                  {builderDraft.total > 0 ? ` · ${formatCurrency(builderDraft.total)}` : ""}
+                </p>
+                <p className="text-sm text-[var(--ink-2)] mt-0.5">
+                  {builderDraft.items.length} item{builderDraft.items.length === 1 ? "" : "s"} priced, never sent. Last edited {timeAgo(builderDraft.at, now)}.
+                </p>
+              </div>
+              <Button asChild className="shrink-0" style={{ background: "var(--amber-500)", color: "#3B2300", fontWeight: 600 }}>
+                <TrackedLink href="/quotes/new" event="draft_card_clicked" eventProps={{ items: builderDraft.items.length }}>
+                  Finish and send
+                </TrackedLink>
+              </Button>
+            </div>
+          )}
+
+          {unsent.length > 0 && (
+            <div className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-4">
+              <p className="text-sm font-semibold">
+                {unsent.length === 1
+                  ? `1 quote saved but not sent (${formatCurrency(unsentTotal)})`
+                  : `${unsent.length} quotes saved but not sent (${formatCurrency(unsentTotal)})`}
+              </p>
+              <p className="text-sm text-[var(--muted)] mt-0.5">
+                A quote only wins work once the client has it. Open one and send the link.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {unsent.slice(0, 3).map((q) => (
+                  <Link
+                    key={q.id}
+                    href={`/quotes/${q.id}`}
+                    className="text-sm font-medium text-[var(--brand)] hover:underline"
+                  >
+                    {(q.client_name as string | null)?.trim() || "Untitled"} · {formatCurrency(Number(q.total ?? 0))}
+                  </Link>
+                ))}
               </div>
             </div>
           )}

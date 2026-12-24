@@ -146,6 +146,56 @@ export default async function QuoteDetailPage({
         </div>
       </div>
 
+      {/* The quote is saved but hasn't reached the client. That gap is where painters stopped: the
+          unlock card sits in the sidebar, which on a phone renders under every line item. So the one
+          thing left to do goes first. Shown until it's sent, not only right after saving. */}
+      {(status === "locked" || status === "draft") && (
+        <div
+          className="rounded-[var(--radius-lg)] border p-4 sm:p-5 mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+          style={{ background: "var(--amber-50)", borderColor: "var(--amber-400)" }}
+        >
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--amber-600)" }}>
+              Last step
+            </p>
+            <p className="text-[15px] font-semibold mt-0.5">
+              Send it to {quote.quoteData.client.customerName?.trim() || "your client"}
+            </p>
+            <p className="text-sm text-[var(--ink-2)] mt-0.5">
+              {status === "draft"
+                ? "They get a link to view it, accept it and call or text you. You get an alert when they open it."
+                : isPaid
+                  ? "Unlock it to get the PDF and a link they can open and accept."
+                  : freeCreditsLeft > 0
+                    ? `Unlock it to get the PDF and a link they can open and accept. Uses 1 of your ${freeCreditsLeft} free credit${freeCreditsLeft === 1 ? "" : "s"}.`
+                    : "You've used your free credits. Upgrade to send this one and every quote after it."}
+            </p>
+          </div>
+          <div className="shrink-0">
+            {status === "draft" && shareUrl ? (
+              <ShareQuoteButton
+                shareUrl={shareUrl}
+                quoteId={quote.id}
+                clientEmail={quote.quoteData.client.customerEmail}
+                clientName={quote.quoteData.client.customerName}
+                quoteTitle={quote.quoteData.client.quoteTitle}
+              />
+            ) : status === "locked" && (isPaid || freeCreditsLeft > 0) ? (
+              <form action={unlockQuoteAction}>
+                <input type="hidden" name="quoteId" value={quote.id} />
+                <Button type="submit" style={{ background: "var(--amber-500)", color: "#3B2300", fontWeight: 600 }}>
+                  <Unlock className="h-4 w-4" /> Unlock and send
+                </Button>
+              </form>
+            ) : status === "locked" ? (
+              <Button asChild style={{ background: "var(--amber-500)", color: "#3B2300", fontWeight: 600 }}>
+                <Link href="/billing">Upgrade to send</Link>
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      )}
+
       {/* Header card */}
       <div
         className="rounded-[var(--radius-lg)] border border-[var(--line)] bg-[var(--surface)] p-6 mb-4"

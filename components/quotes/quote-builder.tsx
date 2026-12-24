@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 
 import { createQuoteAction } from "@/app/actions";
+import { clearBuilderDraftAction, saveBuilderDraftAction } from "@/app/draft-actions";
+import type { BuilderDraft } from "@/lib/builder-draft";
 import {
   CUSTOM_EXTERIOR_TEMPLATE,
   EXTERIOR_TEMPLATES,
@@ -63,6 +65,8 @@ type QuoteBuilderProps = {
     version: number;
     discount?: { type: "flat" | "percent"; value: number };
   };
+  /** The unfinished quote saved on the painter's account, if any. Only passed for new quotes. */
+  serverDraft?: BuilderDraft | null;
 };
 
 /* ── Condition + paint grade, shared by both calculators ───────────── */
@@ -177,7 +181,15 @@ const defaultClientInfo: QuoteClientInfo = {
 
 const AUTOSAVE_KEY = "pp_quote_draft";
 
-function loadDraft(): { client: QuoteClientInfo; items: QuoteItem[]; discount: { type: "flat" | "percent"; value: number } } | null {
+type LocalDraft = {
+  client: QuoteClientInfo;
+  items: QuoteItem[];
+  discount: { type: "flat" | "percent"; value: number };
+  /** Added 24 Dec 2026. Older drafts have none and count as older than any account draft. */
+  at?: string;
+};
+
+function loadDraft(): LocalDraft | null {
   try {
     const raw = localStorage.getItem(AUTOSAVE_KEY);
     if (!raw) return null;
@@ -189,7 +201,7 @@ function loadDraft(): { client: QuoteClientInfo; items: QuoteItem[]; discount: {
 
 function saveDraft(client: QuoteClientInfo, items: QuoteItem[], discount: { type: "flat" | "percent"; value: number }) {
   try {
-    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ client, items, discount }));
+    localStorage.setItem(AUTOSAVE_KEY, JSON.stringify({ client, items, discount, at: new Date().toISOString() }));
   } catch {
     // ignore quota errors
   }
@@ -842,9 +854,20 @@ function TemplatePicker({
   );
 }
 
+/* ── Account autosave note ───────────── */
+
+function AccountSaveNote({ state }: { state: "idle" | "saving" | "saved" | "off" }) {
+  if (state === "idle" || state === "off") return null;
+  return (
+    <p className="text-[11px] text-[var(--muted)]" aria-live="polite">
+      {state === "saving" ? "Saving to your account..." : "Saved to your account. Pick it up on any device."}
+    </p>
+  );
+}
+
 /* ── Main builder ──────────────────────── */
 
-export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
+export function QuoteBuilder({ profile, initialData, serverDraft }: QuoteBuilderProps) {
   // Initial state must match the server render, so it never reads localStorage.
   // The saved draft is restored in an effect after hydration (below).
   const [client, setClient] = useState<QuoteClientInfo>(() => initialData?.client ?? defaultClientInfo);
@@ -872,9 +895,24 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
   // Set when the painter arrived from the free calculator with an estimate.
   const [calcImport, setCalcImport] = useState<{ count: number; mid: number } | null>(null);
 
+  // Set when the builder reopened a job the painter left unfinished, so they know where it came from.
+  const [resumed, setResumed] = useState<{ count: number; name: string } | null>(null);
+
+  // Account autosave status, shown under the total.
+  const [accountSave, setAccountSave] = useState<"idle" | "saving" | "saved" | "off">("idle");
+  const lastAccountJson = useRef<string | null>(null);
+  const accountSaveOff = useRef(false);
+
   useEffect(() => {
     if (!isEditing) {
-      const draft = loadDraft();
+      // Two copies can exist: this browser's and the account's (written from any device). The newer
+      // one is the job they were last working on. An old browser draft with no timestamp loses.
+      const local = loadDraft();
+      const localHasItems = Array.isArray(local?.items) && local.items.length > 0;
+      const serverHasItems = !!serverDraft && serverDraft.items.length > 0;
+      const useServer =
+        serverHasItems && (!localHasItems || !local?.at || new Date(serverDraft.at) > new Date(local.at));
+      const draft = useServer ? serverDraft : local;
       if (draft) {
         if (draft.client) setClient(draft.client);
         if (Array.isArray(draft.items)) setItems(draft.items);
@@ -882,6 +920,14 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
           setDiscount(draft.discount);
           if ((draft.discount.value ?? 0) > 0) setShowDiscount(true);
         }
+        if (Array.isArray(draft.items) && draft.items.length > 0) {
+          setResumed({ count: draft.items.length, name: draft.client?.customerName ?? "" });
+          track("draft_resumed", { source: useServer ? "account" : "browser", items: draft.items.length });
+        }
+      }
+      // The account already holds exactly this, so the first autosave can skip it.
+      if (useServer && serverDraft) {
+        lastAccountJson.current = JSON.stringify({ client: serverDraft.client, items: serverDraft.items, discount: serverDraft.discount });
       }
       // An estimate brought over from the free calculator starts a fresh quote,
       // priced at this painter's rates. It replaces any old unsaved draft, which
@@ -895,6 +941,7 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
           setDiscount({ type: "flat", value: 0 });
           setShowDiscount(false);
           setItems(imported);
+          setResumed(null);
           setCalcImport({ count: imported.length, mid: handoff.mid });
           track("calc_handoff_imported", { items: imported.length });
         }
@@ -920,10 +967,46 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
     return () => clearTimeout(timer);
   }, [client, items, discount, isEditing, draftReady]);
 
+  // Autosave to the account (debounced longer). This is what lets the dashboard say "you have an
+  // unfinished quote" and lets the job follow the painter to another device. Saving costs no credit.
+  const summaryTotalRef = useRef(0);
+  useEffect(() => {
+    if (isEditing || !draftReady || submitting || accountSaveOff.current) return;
+    const json = JSON.stringify({ client, items, discount });
+    if (json === lastAccountJson.current) return;
+    const timer = setTimeout(async () => {
+      if (items.length === 0) {
+        // Emptied by hand: forget the account copy only if one was written from here.
+        if (lastAccountJson.current) {
+          lastAccountJson.current = null;
+          await clearBuilderDraftAction().catch(() => undefined);
+        }
+        setAccountSave("idle");
+        return;
+      }
+      setAccountSave("saving");
+      try {
+        const res = await saveBuilderDraftAction({ client, items, discount, total: summaryTotalRef.current });
+        if (res.ok) {
+          lastAccountJson.current = json;
+          setAccountSave("saved");
+        } else {
+          // Signed out, or the server can't store drafts yet. The browser copy still works.
+          if (res.error === "save-failed" || res.error === "unconfigured") accountSaveOff.current = true;
+          setAccountSave(accountSaveOff.current ? "off" : "idle");
+        }
+      } catch {
+        setAccountSave("idle");
+      }
+    }, 2500);
+    return () => clearTimeout(timer);
+  }, [client, items, discount, isEditing, draftReady, submitting]);
+
   const summary = useMemo(
     () => calculateItemsSummary(items, profile.settings, discount),
     [items, profile.settings, discount],
   );
+  summaryTotalRef.current = summary.grandTotal;
 
   const payload = useMemo(
     () =>
@@ -984,6 +1067,20 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
     });
   }, []);
 
+  const startFresh = useCallback(() => {
+    track("draft_discarded", { items: items.length });
+    clearDraft();
+    setItems([]);
+    setClient(defaultClientInfo);
+    setDiscount({ type: "flat", value: 0 });
+    setShowDiscount(false);
+    setResumed(null);
+    if (lastAccountJson.current !== null || resumed) {
+      lastAccountJson.current = null;
+      void clearBuilderDraftAction().catch(() => undefined);
+    }
+  }, [items.length, resumed]);
+
   const handleSubmit = useCallback(() => {
     track("quote_saved", {
       item_count: items.length,
@@ -1013,6 +1110,30 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
 
       {/* ── Main column ──────────────── */}
       <div className="space-y-3 pb-36 sm:pb-0 min-w-0">
+        {resumed && !calcImport && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-xl border px-4 py-3"
+            style={{ background: "var(--navy-50)", borderColor: "var(--line)" }}
+          >
+            <div className="min-w-0 flex-1 text-sm">
+              <p className="font-semibold text-[var(--ink)]">
+                Picked up where you left off{resumed.name ? `: ${resumed.name}` : ""}.
+              </p>
+              <p className="text-[var(--ink-2)] mt-0.5">
+                {resumed.count} {resumed.count === 1 ? "item is" : "items are"} still here. Finish it and send it, or start a new quote.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={startFresh}
+              className="text-xs font-medium text-[var(--brand)] underline shrink-0"
+            >
+              Start a new quote
+            </button>
+          </div>
+        )}
+
         {calcImport && (
           <div
             role="status"
@@ -1027,7 +1148,7 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
               <p className="text-[var(--ink-2)] mt-0.5">
                 They&apos;re priced at your rates now
                 {calcImport.mid > 0 ? `, so the total can differ from the calculator's ${formatCurrency(calcImport.mid)}` : ""}.
-                Check each one, add your client&apos;s name, and save.
+                Check each one, add your client&apos;s name, then save and send it.
               </p>
             </div>
             <button
@@ -1302,8 +1423,15 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
               type="submit"
               disabled={!hasItems || submitting}
             >
-              {submitting ? "Saving..." : isEditing ? `Save as v${initialData.version}` : "Save quote"}
+              {submitting ? "Saving..." : isEditing ? `Save as v${initialData.version}` : "Save and send to client"}
             </Button>
+            {!isEditing && hasItems && (
+              <p className="text-xs text-[var(--muted)] leading-relaxed -mt-1">
+                Next you get a link {client.customerName ? `${client.customerName.split(" ")[0]} can` : "your client can"} open,
+                accept and call you from, plus the branded PDF.
+              </p>
+            )}
+            {!isEditing && <AccountSaveNote state={accountSave} />}
           </div>
         </div>
 
@@ -1319,8 +1447,11 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
       {/* ── Mobile sticky footer ─────── */}
       <div className="fixed bottom-[60px] left-0 right-0 z-40 border-t border-[var(--line)] bg-[var(--surface)] px-4 py-3 shadow-[var(--shadow-md)] sm:bottom-0 lg:hidden safe-bottom">
         <div className="flex items-center justify-between gap-4 max-w-[1120px] mx-auto">
-          <div>
-            <p className="text-xs text-[var(--muted)]">Grand total</p>
+          <div className="min-w-0">
+            <p className="text-xs text-[var(--muted)]">
+              Grand total
+              {!isEditing && accountSave === "saved" ? " · saved" : ""}
+            </p>
             <p className="text-xl font-bold font-mono text-[var(--brand)]">
               {formatCurrency(summary.grandTotal)}
             </p>
@@ -1335,7 +1466,7 @@ export function QuoteBuilder({ profile, initialData }: QuoteBuilderProps) {
               ? "Saving..."
               : isEditing
                 ? `Save v${initialData.version}`
-                : "Save Quote"}
+                : "Save & send"}
           </Button>
         </div>
       </div>

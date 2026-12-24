@@ -21,7 +21,10 @@ export type AnalyticsEvent =
   | "preview_opened"
   | "calc_handoff_received"
   | "calc_handoff_imported"
-  | "upgrade_clicked";
+  | "upgrade_clicked"
+  | "draft_resumed"
+  | "draft_discarded"
+  | "draft_card_clicked";
 
 /**
  * Fire-and-forget event capture. Safe to call from anywhere in client code:
