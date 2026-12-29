@@ -74,6 +74,17 @@ export function priceForMargin(cost: number, marginPercent: number): number {
   return cost / (1 - marginPercent / 100);
 }
 
+/**
+ * Price that carries overhead and net margin, both as shares of the final price.
+ * They come off together: dividing by one and then the other recovers less
+ * overhead than asked for.
+ */
+export function priceForShares(cost: number, overheadPercent: number, marginPercent: number): number {
+  const share = overheadPercent + marginPercent;
+  if (share >= 100) throw new Error("Overhead plus margin must be below 100 percent.");
+  return cost / (1 - share / 100);
+}
+
 /** Price from a markup. Multiply. This is the one people reach for by mistake. */
 export function priceForMarkup(cost: number, markupPercent: number): number {
   return cost * (1 + markupPercent / 100);
@@ -155,10 +166,9 @@ export function fullPrice(inputs: FullPriceInputs): FullPriceResult {
 
   // Overhead is a share of revenue, so recovering it needs the same divide-by
   // treatment as margin. Adding overheadPercent of COST under-recovers it.
-  const costPlusOverhead = totalDirectCost / (1 - overheadPercent / 100);
-  const overheadRecovered = costPlusOverhead - totalDirectCost;
-
-  const price = priceForMargin(costPlusOverhead, marginPercent);
+  const price = priceForShares(totalDirectCost, overheadPercent, marginPercent);
+  const overheadRecovered = price * (overheadPercent / 100);
+  const costPlusOverhead = totalDirectCost + overheadRecovered;
   const profit = price - costPlusOverhead;
 
   return {
@@ -213,7 +223,7 @@ export function minimumProfitableJob(
   marginPercent = CS.profit.targetNetMarginPercent,
 ): number {
   const cost = fixedVisitHours * loadedRate + mobilizationCost();
-  return priceForMargin(cost / (1 - overheadPercent / 100), marginPercent);
+  return priceForShares(cost, overheadPercent, marginPercent);
 }
 
 /** Square feet an hour, from a completed job. Feeds better future estimates. */
