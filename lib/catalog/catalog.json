@@ -619,7 +619,7 @@
       "defaultCoats": 2,
       "access": "ground",
       "source": "resolved",
-      "note": "Approximately 21 sq ft per door face. Becomes unit priced in P2.",
+      "note": "Approximately 21 sq ft per door face. For both faces of one door, count two.",
       "tier": 0,
       "engineReady": true,
       "measure": {
@@ -640,7 +640,7 @@
         "finish"
       ],
       "spec": [
-        "Approximately 21 sq ft per door face. Becomes properly unit priced once the unit basis ships."
+        "Approximately 21 sq ft per door face. For both faces of one door, count two."
       ]
     },
     "garage-door": {
@@ -1184,7 +1184,7 @@
         "default": 60
       },
       "coverageSqFtPerGallon": 320,
-      "paintAreaPerUnit": 22,
+      "paintAreaPerUnit": 7,
       "hoursPerUnitPerCoat": 0.06,
       "defaultCoats": 1,
       "access": "ground",
